@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Звёздный рой</title>
+<!-- Telegram Mini Apps SDK -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+    :root {
+        --safe-top: 0px;
+        --safe-bottom: 0px;
+        --accent: #4fd8ff;
+        --accent2: #9b7bff;
+        --danger: #ff4d6a;
+        --panel: rgba(8, 14, 30, 0.84);
+        --line: rgba(120, 190, 255, 0.28);
+        --text: #e8f1ff;
+        --muted: #8ea6c8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; height: 100%; background: #05070f; overflow: hidden;
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--text);
+        user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    canvas { display: block; position: fixed; inset: 0; touch-action: none; }
+
+    .screen {
+        position: fixed; inset: 0; display: none; flex-direction: column;
+        align-items: center; justify-content: center; padding: 24px; z-index: 10; overflow-y: auto; overflow-x: hidden;
+        padding-top: calc(24px + var(--safe-top)); padding-bottom: calc(24px + var(--safe-bottom));
+    }
+    .screen.show { display: flex; animation: fadeIn .25s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .dim { background: radial-gradient(ellipse at center, rgba(5, 8, 20, 0.25) 0%, rgba(5, 8, 20, 0.82) 80%); }
+    .dark { background: rgba(3, 6, 16, 0.8); }
+
+    .title {
+        font-size: clamp(30px, 10vw, 88px); font-weight: 900; letter-spacing: .06em; margin: 0; line-height: 1;
+        text-align: center;
+        background: linear-gradient(180deg, #ffffff 0%, #9be9ff 50%, #5b8cff 100%);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+        filter: drop-shadow(0 0 22px rgba(79, 216, 255, 0.45));
+    }
+    .subtitle {
+        margin: 14px 0 38px; color: #a9bddb; font-size: clamp(13px, 2.4vw, 17px);
+        text-align: center; letter-spacing: .14em; text-transform: uppercase;
+    }
+    h2 { margin: 0 0 6px; font-size: clamp(24px, 5vw, 34px); letter-spacing: .08em; text-align: center; }
+    .hint { color: var(--muted); margin: 0 0 22px; text-align: center; font-size: 14px; }
+
+    .menu-buttons { display: flex; flex-direction: column; gap: 12px; width: min(340px, 92vw); }
+    .btn {
+        appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+        font-family: inherit; font-size: 18px; font-weight: 600; letter-spacing: .03em;
+        padding: 16px 20px; border-radius: 12px; cursor: pointer; text-align: left;
+        display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        transition: transform .12s ease, background-color .15s, border-color .15s;
+        backdrop-filter: blur(4px);
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); background: rgba(22, 44, 78, 0.92); }
+    .btn:active:not(:disabled) { transform: scale(.97); }
+    .btn.primary {
+        background: linear-gradient(90deg, rgba(79, 216, 255, 0.28), rgba(155, 123, 255, 0.22));
+        border-color: rgba(79, 216, 255, 0.65);
+    }
+    .btn:disabled { opacity: .38; cursor: default; }
+    .btn small { color: var(--muted); font-weight: 400; font-size: 12px; text-align: right; }
+    .btn.center { justify-content: center; }
+
+    .grid {
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+        max-width: 640px; width: 100%; margin-bottom: 20px;
+    }
+    @media (max-width: 600px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    .card {
+        appearance: none; font-family: inherit; color: var(--text);
+        background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+        padding: 14px 6px; text-align: center; cursor: pointer;
+        transition: transform .12s ease, background-color .15s, border-color .15s;
+    }
+    .card:hover { background: rgba(22, 44, 78, 0.92); border-color: var(--accent); }
+    .card:active { transform: scale(.96); }
+    .card .lv { font-size: 16px; font-weight: 700; }
+    .card .sub { font-size: 12px; color: #7ff0b0; margin-top: 5px; }
+    .card .best { font-size: 11px; color: var(--muted); margin-top: 4px; min-height: 13px; }
+    .card.boss { border-color: rgba(255, 77, 106, 0.7); grid-column: span 1; }
+    .card.boss .lv { color: var(--danger); }
+    .card.boss .sub { color: #ffb0bd; }
+
+    .panel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        padding: 22px 24px; max-width: 560px; width: 100%; margin-bottom: 18px; line-height: 1.55; font-size: 15px;
+    }
+    .panel b { color: var(--accent); }
+    .panel ul { margin: 6px 0 12px; padding-left: 20px; }
+
+    /* Улучшения */
+    .upg-head { font-size: clamp(22px, 5vw, 32px); font-weight: 800; letter-spacing: .08em; text-align: center; color: #fff; }
+    .upg-head span { color: var(--accent); }
+    .upg-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: 8px; max-width: 760px; }
+    .upg {
+        appearance: none; font-family: inherit; color: var(--text); cursor: pointer;
+        width: 220px; padding: 20px 16px 16px; border-radius: 14px;
+        background: linear-gradient(180deg, rgba(24, 40, 74, 0.95), rgba(10, 16, 34, 0.95));
+        border: 1px solid var(--line); position: relative; text-align: center;
+        transition: transform .14s ease, border-color .15s, box-shadow .15s;
+        animation: cardIn .3s ease-out both;
+    }
+    .upg:nth-child(2) { animation-delay: .06s; }
+    .upg:nth-child(3) { animation-delay: .12s; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    .upg:hover { border-color: var(--accent); box-shadow: 0 0 24px rgba(79, 216, 255, 0.25); transform: translateY(-3px); }
+    .upg:active { transform: scale(.97); }
+    .upg-icon { font-size: 40px; line-height: 1; margin-bottom: 10px; }
+    .upg-name { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .upg-desc { font-size: 14px; color: #b9cbe6; min-height: 38px; }
+    .upg-pips { margin-top: 12px; display: flex; gap: 4px; justify-content: center; }
+    .upg-pips i { width: 14px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
+    .upg-pips i.on { background: var(--accent); }
+    .upg-pips i.new { background: #ffd34f; }
+    .upg-key {
+        position: absolute; top: 8px; left: 10px; font-size: 12px; color: var(--muted);
+        border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px;
+    }
+    @media (max-width: 700px) {
+        .upg-row { flex-direction: column; flex-wrap: nowrap; width: min(420px, 100%); gap: 10px; }
+        .upg { width: 100%; display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto auto;
+               column-gap: 12px; text-align: left; padding: 14px 14px 12px; }
+        .upg-icon { grid-row: 1 / span 3; font-size: 34px; margin: 0; align-self: center; text-align: center; }
+        .upg-desc { min-height: 0; }
+        .upg-pips { justify-content: flex-start; margin-top: 6px; }
+        .upg-key { display: none; }
+    }
+
+    #pauseBtn {
+        position: fixed; top: calc(12px + var(--safe-top)); right: 12px; width: 46px; height: 46px; z-index: 5; display: none;
+        border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+        font-size: 18px; cursor: pointer; font-family: inherit;
+    }
+    #pauseBtn:hover { border-color: var(--accent); }
+    .stats { text-align: center; color: #c5d6ef; font-size: 17px; margin: 6px 0 26px; line-height: 1.7; }
+    .stats b { color: #fff; }
+    /* Магазин */
+    .shop-list { display: flex; flex-direction: column; gap: 12px; width: min(440px, 100%); margin-bottom: 18px; }
+    .shop-item {
+        display: grid; grid-template-columns: 54px 1fr auto; gap: 14px; align-items: center;
+        background: linear-gradient(180deg, rgba(24, 40, 74, 0.95), rgba(10, 16, 34, 0.95));
+        border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    }
+    .shop-item .ic { font-size: 36px; text-align: center; }
+    .shop-item .nm { font-weight: 700; font-size: 17px; }
+    .shop-item .ds { color: #b9cbe6; font-size: 13px; margin-top: 3px; }
+    .shop-item .st { color: #ffd34f; font-size: 12px; margin-top: 4px; min-height: 14px; }
+    .buy {
+        appearance: none; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; white-space: nowrap;
+        font-family: inherit; font-weight: 700; font-size: 15px; color: #1a1300;
+        background: linear-gradient(180deg, #ffe27a, #ffb938); transition: transform .12s;
+    }
+    .buy:active { transform: scale(.96); }
+    .buy.ghost { background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid var(--line); }
+    .buy:disabled { opacity: .5; cursor: default; }
+    #toast {
+        position: fixed; left: 50%; bottom: calc(28px + var(--safe-bottom)); transform: translateX(-50%) translateY(20px);
+        background: rgba(8, 14, 30, 0.95); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px;
+        color: var(--text); font-size: 15px; z-index: 50; opacity: 0; pointer-events: none;
+        transition: opacity .2s, transform .2s; max-width: 90vw; text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .footer { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; color: rgba(160, 180, 210, 0.45); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<button id="pauseBtn" aria-label="Пауза">❚❚</button>
+
+<!-- Главное меню -->
+<div id="mainMenu" class="screen dim">
+    <h1 class="title" data-i18n="title">ЗВЁЗДНЫЙ РОЙ</h1>
+    <div class="subtitle" data-i18n="subtitle">Космический шутер на выживание</div>
+    <div class="menu-buttons">
+        <button class="btn primary" id="btnContinue"><span data-i18n="continue">Продолжить</span> <small id="continueInfo"></small></button>
+        <button class="btn" id="btnNew" data-i18n="newGame">Новая игра</button>
+        <button class="btn" id="btnShop"><span data-i18n="shop">Магазин</span> <small>⭐ Stars</small></button>
+        <button class="btn" id="btnHow" data-i18n="howTo">Как играть</button>
+    </div>
+    <div class="footer" data-i18n="footer">Управляй истребителем и останови рой роботов</div>
+</div>
+
+<!-- Выбор уровня -->
+<div id="levelMenu" class="screen dark">
+    <h2 data-i18n="levelsTitle">ВЫБОР УРОВНЯ</h2>
+    <p class="hint" data-i18n="levelsHint">Количество роботов в рое равно номеру уровня</p>
+    <div class="grid" id="levelGrid"></div>
+    <div class="menu-buttons"><button class="btn center" data-back data-i18n="back">Назад</button></div>
+</div>
+
+<!-- Как играть -->
+<div id="howTo" class="screen dark">
+    <h2 data-i18n="howTitle">КАК ИГРАТЬ</h2>
+    <div class="panel" id="howBody"></div>
+    <div class="menu-buttons"><button class="btn center" data-back data-i18n="back">Назад</button></div>
+</div>
+
+<!-- Магазин -->
+<div id="shopMenu" class="screen dark">
+    <h2 data-i18n="shopTitle">МАГАЗИН</h2>
+    <p class="hint" data-i18n="shopHint">Бонусы за Telegram Stars</p>
+    <div class="shop-list">
+        <div class="shop-item">
+            <div class="ic">🎁</div>
+            <div><div class="nm" data-i18n="starterName">Стартовый набор</div><div class="ds" data-i18n="starterDesc">Начать забег сразу с двумя улучшениями на выбор</div><div class="st" id="starterState"></div></div>
+            <button class="buy" id="buyStarter">10 ⭐</button>
+        </div>
+        <div class="shop-item">
+            <div class="ic">✨</div>
+            <div><div class="nm" data-i18n="goldenName">Золотой истребитель</div><div class="ds" data-i18n="goldenDesc">Золотой корабль и золотые лазеры навсегда</div><div class="st" id="goldenState"></div></div>
+            <button class="buy" id="buyGolden">50 ⭐</button>
+        </div>
+    </div>
+    <div class="menu-buttons"><button class="btn center" data-back data-i18n="back">Назад</button></div>
+</div>
+
+<!-- Пауза -->
+<div id="pauseMenu" class="screen dark">
+    <h2 data-i18n="pause">ПАУЗА</h2>
+    <p class="hint" data-i18n="saved">Прогресс сохранён</p>
+    <div class="menu-buttons">
+        <button class="btn primary center" id="btnResume" data-i18n="resume">Продолжить</button>
+        <button class="btn center" id="btnToMenu" data-i18n="toMenu">Главное меню</button>
+    </div>
+</div>
+
+<!-- Выбор улучшения -->
+<div id="upgradeMenu" class="screen dark">
+    <div class="upg-head"><span data-i18n="newLevel" style="color:inherit">НОВЫЙ УРОВЕНЬ ПИЛОТА:</span> <span id="upgLvl">2</span></div>
+    <p class="hint" style="margin-top:8px" data-i18n="pickOne">Выберите одно улучшение</p>
+    <div class="upg-row" id="upgRow"></div>
+</div>
+
+<!-- Итог -->
+<div id="endScreen" class="screen dark">
+    <h2 id="endTitle">КОРАБЛЬ УНИЧТОЖЕН</h2>
+    <div class="stats" id="endStats"></div>
+    <div class="menu-buttons">
+        <button class="btn primary center" id="btnRevive" data-i18n="revive" style="display:none">⭐ Возродиться — 5 Stars</button>
+        <button class="btn center" id="btnAgain" data-i18n="again">Ещё раз</button>
+        <button class="btn center" id="btnEndMenu" data-i18n="toMenu">Главное меню</button>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+// ================= Холст =================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+
+const ARENA = { x: 0, y: 0, r: 1900 };
+const SAVE_KEY = 'starSwarm.save.v1';
+const BEST_KEY = 'starSwarm.best.v1';
+
+// ================= Языки (определяются через SDK Яндекс Игр) =================
+const I18N = {
+    ru: {
+        docTitle: 'Звёздный рой', title: 'ЗВЁЗДНЫЙ РОЙ', subtitle: 'Космический шутер на выживание',
+        continue: 'Продолжить', newGame: 'Новая игра', howTo: 'Как играть',
+        footer: 'Управляй истребителем и останови рой роботов',
+        levelsTitle: 'ВЫБОР УРОВНЯ', levelsHint: 'Количество роботов в рое равно номеру уровня', back: 'Назад',
+        howTitle: 'КАК ИГРАТЬ',
+        howBody: `<b>Компьютер</b><ul><li>WASD или стрелки — полёт</li><li>Мышь — прицел, левая кнопка или пробел — огонь</li><li>Esc — пауза</li></ul>
+            <b>Телефон</b><ul><li>Левая половина экрана — джойстик полёта</li><li>Правая половина — прицел и огонь</li></ul>
+            <b>Прокачка</b><ul><li>За каждого сбитого робота — опыт. 100 опыта — новый уровень пилота и выбор одного из трёх улучшений.</li>
+            <li>Красные стрелки у края экрана показывают роботов, которых не видно.</li>
+            <li>Прогресс сохраняется: кнопка «Продолжить» вернёт вас в бой.</li></ul>`,
+        pause: 'ПАУЗА', saved: 'Прогресс сохранён', resume: 'Продолжить', toMenu: 'Главное меню',
+        newLevel: 'НОВЫЙ УРОВЕНЬ ПИЛОТА:', pickOne: 'Выберите одно улучшение',
+        again: 'Ещё раз', revive: '📺 Вернуться в бой за рекламу',
+        destroyed: 'КОРАБЛЬ УНИЧТОЖЕН', victory: 'РОБО-МАТКА ПОВЕРЖЕНА!',
+        score: 'Очки', newRecord: ' — новый рекорд!', pilotLevel: 'Уровень пилота', kills: 'Сбито роботов',
+        level: 'Уровень', boss: 'БОСС', bossName: 'Робо-матка', robots: 'Роботов', best: 'Рекорд',
+        noSave: 'нет сохранения', contLvl: 'Ур.', contBoss: 'Босс', contPilot: 'пилот', contPts: 'очк.',
+        hudLevel: 'УРОВЕНЬ {d} · РОБОТОВ: {d}', hudBoss: 'УРОВЕНЬ 10 · БОСС', hudPilot: 'ПИЛОТ', hudShields: 'ЩИТЫ',
+        hudScore: 'ОЧКИ', shieldReady: 'ЭНЕРГОЩИТ ГОТОВ', shieldIn: 'ЩИТ {n} с', bossBar: 'РОБО-МАТКА',
+        touchHint: 'Левая половина — полёт · правая — прицел и огонь',
+        shop: 'Магазин', shopTitle: 'МАГАЗИН', shopHint: 'Бонусы за Telegram Stars',
+        starterName: 'Стартовый набор', starterDesc: 'Начать забег сразу с двумя улучшениями на выбор',
+        goldenName: 'Золотой истребитель', goldenDesc: 'Золотой корабль и золотые лазеры навсегда',
+        starterHave: 'Есть наборов: {n} — применится в следующей новой игре', owned: 'Куплено', on: 'Включён', off: 'Выключен',
+        turnOn: 'Включить', turnOff: 'Выключить', starterHead: 'СТАРТОВЫЙ НАБОР:',
+        revive: '⭐ Возродиться — 5 Stars', onlyInTg: 'Покупки работают внутри Telegram',
+        payFailed: 'Оплата не прошла. Звёзды не списаны.', payOk: 'Спасибо за покупку! ⭐', payWait: 'Открываем оплату…',
+        starterUsed: '🎁 Стартовый набор: выберите 2 улучшения'
+    },
+    en: {
+        docTitle: 'Star Swarm', title: 'STAR SWARM', subtitle: 'Space survival shooter',
+        continue: 'Continue', newGame: 'New game', howTo: 'How to play',
+        footer: 'Pilot your fighter and stop the robot swarm',
+        levelsTitle: 'SELECT LEVEL', levelsHint: 'The number of robots equals the level number', back: 'Back',
+        howTitle: 'HOW TO PLAY',
+        howBody: `<b>Computer</b><ul><li>WASD or arrow keys — fly</li><li>Mouse — aim, left button or Space — fire</li><li>Esc — pause</li></ul>
+            <b>Phone</b><ul><li>Left half of the screen — flight joystick</li><li>Right half — aim and fire</li></ul>
+            <b>Upgrades</b><ul><li>Every destroyed robot gives experience. 100 XP — a new pilot level and a choice of one of three upgrades.</li>
+            <li>Red arrows at the screen edge point to robots you can't see.</li>
+            <li>Progress is saved: the «Continue» button takes you back into battle.</li></ul>`,
+        pause: 'PAUSED', saved: 'Progress saved', resume: 'Resume', toMenu: 'Main menu',
+        newLevel: 'PILOT LEVEL UP:', pickOne: 'Choose one upgrade',
+        again: 'Play again', revive: '📺 Watch an ad to revive',
+        destroyed: 'SHIP DESTROYED', victory: 'ROBO-QUEEN DEFEATED!',
+        score: 'Score', newRecord: ' — new record!', pilotLevel: 'Pilot level', kills: 'Robots destroyed',
+        level: 'Level', boss: 'BOSS', bossName: 'Robo-Queen', robots: 'Robots', best: 'Best',
+        noSave: 'no save', contLvl: 'Lv.', contBoss: 'Boss', contPilot: 'pilot', contPts: 'pts',
+        hudLevel: 'LEVEL {d} · ROBOTS: {d}', hudBoss: 'LEVEL 10 · BOSS', hudPilot: 'PILOT', hudShields: 'SHIELDS',
+        hudScore: 'SCORE', shieldReady: 'SHIELD READY', shieldIn: 'SHIELD {n}s', bossBar: 'ROBO-QUEEN',
+        touchHint: 'Left half — fly · right half — aim and fire',
+        shop: 'Shop', shopTitle: 'SHOP', shopHint: 'Bonuses for Telegram Stars',
+        starterName: 'Starter pack', starterDesc: 'Start a run with two upgrades of your choice',
+        goldenName: 'Golden fighter', goldenDesc: 'A golden ship and golden lasers forever',
+        starterHave: 'Packs owned: {n} — applied to your next new game', owned: 'Owned', on: 'On', off: 'Off',
+        turnOn: 'Turn on', turnOff: 'Turn off', starterHead: 'STARTER PACK:',
+        revive: '⭐ Revive — 5 Stars', onlyInTg: 'Purchases work inside Telegram',
+        payFailed: 'Payment failed. No Stars were charged.', payOk: 'Thank you for your purchase! ⭐', payWait: 'Opening payment…',
+        starterUsed: '🎁 Starter pack: choose 2 upgrades'
+    }
+};
+const RU_LANGS = ['ru', 'be', 'kk', 'uk', 'uz', 'ky', 'tg', 'hy', 'az'];
+let lang = 'ru';
+const t = (k, vars) => {
+    let s = (I18N[lang] && I18N[lang][k]) || I18N.ru[k] || k;
+    if (vars) for (const v in vars) s = s.split('{' + v + '}').join(vars[v]);
+    return s;
+};
+
+// ================= Улучшения =================
+const UPGRADES = [
+    { id: 'rate',   icon: '⚡', name: 'Скорострельность', desc: 'Перезарядка орудий −15%', max: 6, apply: p => { p.fireRate = Math.max(5, p.fireRate * 0.85); } },
+    { id: 'hull',   icon: '🛡️', name: 'Усиленный корпус', desc: '+30 к максимуму щитов', max: 6, apply: p => { p.maxHp += 30; p.hp += 30; } },
+    { id: 'multi',  icon: '🔱', name: 'Мульти-залп', desc: '+1 лазер в залпе веером', max: 4, apply: p => { p.shots++; } },
+    { id: 'dmg',    icon: '💥', name: 'Мощность лазера', desc: 'Урон лазера +25%', max: 5, apply: p => { p.damage *= 1.25; } },
+    { id: 'speed',  icon: '🚀', name: 'Форсаж двигателя', desc: 'Скорость полёта +12%', max: 4, apply: p => { p.speed *= 1.12; } },
+    { id: 'pierce', icon: '🎯', name: 'Пробой', desc: 'Лазер пробивает ещё одного робота', max: 3, apply: p => { p.pierce++; } },
+    { id: 'bounce', icon: '🏓', name: 'Рикошет', desc: 'Лазер отскакивает от астероидов', max: 3, apply: p => { p.bounce++; } },
+    { id: 'repair', icon: '🔧', name: 'Ремонт', desc: 'Сразу восстановить 50% щитов', max: 99, replay: false, cond: p => p.hp < p.maxHp * 0.9,
+      apply: p => { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.5); } },
+    { id: 'magnet', icon: '🧲', name: 'Магнит опыта', desc: 'Опыт за робота +25%', max: 4, apply: p => { p.xpMul += 0.25; } },
+    { id: 'shield', icon: '🔵', name: 'Энергощит', desc: 'Блокирует одно попадание, заряд 10 с', desc2: 'Щит заряжается быстрее: 7 с', max: 2,
+      apply: p => { p.shieldMax = p.up.shield >= 2 ? 420 : 600; p.shieldUp = true; p.shieldCd = 0; } },
+    { id: 'rear',   icon: '↩️', name: 'Кормовая пушка', desc: '+1 выстрел назад', max: 2, apply: p => { p.rear++; } },
+];
+const UPG_BY_ID = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
+const UPG_EN = {
+    rate:   ['Rapid fire', 'Weapon cooldown −15%'],
+    hull:   ['Reinforced hull', '+30 max shields'],
+    multi:  ['Multi-shot', '+1 laser in a spread volley'],
+    dmg:    ['Laser power', 'Laser damage +25%'],
+    speed:  ['Afterburner', 'Flight speed +12%'],
+    pierce: ['Piercing', 'Laser pierces one more robot'],
+    bounce: ['Ricochet', 'Lasers bounce off asteroids'],
+    repair: ['Repair', 'Instantly restore 50% shields'],
+    magnet: ['XP magnet', 'XP per robot +25%'],
+    shield: ['Energy shield', 'Blocks one hit, recharges in 10 s', 'Shield recharges faster: 7 s'],
+    rear:   ['Rear cannon', '+1 shot backwards']
+};
+const uName = u => lang === 'en' ? UPG_EN[u.id][0] : u.name;
+const uDesc = (u, second) => lang === 'en' ? (second ? UPG_EN[u.id][2] : UPG_EN[u.id][1]) : (second ? u.desc2 : u.desc);
+
+function takeUpgrade(p, u) {
+    p.up[u.id] = (p.up[u.id] || 0) + 1;
+    u.apply(p);
+}
+function availableUpgrades(p) {
+    return UPGRADES.filter(u => (p.up[u.id] || 0) < u.max && (!u.cond || u.cond(p)));
+}
+function pickChoices(p, n = 3) {
+    const pool = availableUpgrades(p);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    return pool.slice(0, n);
+}
+
+// ================= Мир =================
+function makePlayer(x, y) {
+    return {
+        x, y, r: 18, vx: 0, vy: 0, speed: 4, hp: 100, maxHp: 100, fireRate: 20, cd: 0,
+        damage: 25, shots: 1, pierce: 0, bounce: 0, rear: 0, xpMul: 1,
+        shieldMax: 0, shieldCd: 0, shieldUp: false,
+        level: 1, exp: 0, aim: 0, moving: false, up: {}, hitFlash: 0, dead: false,
+        side: 1, sides: new Map()
+    };
+}
+
+function makeAsteroid(x, y, r) {
+    const n = 10 + Math.floor(Math.random() * 4), pts = [];
+    for (let i = 0; i < n; i++) {
+        const a = i / n * TAU, k = rand(0.84, 1.12);
+        pts.push([Math.cos(a) * r * k, Math.sin(a) * r * k]);
+    }
+    const craters = [];
+    for (let i = 0; i < 3; i++) {
+        const a = rand(0, TAU), d = rand(0, r * 0.5);
+        craters.push([Math.cos(a) * d, Math.sin(a) * d, rand(r * 0.1, r * 0.22)]);
+    }
+    return { x, y, r, pts, craters, rot: rand(0, TAU), rs: rand(-0.003, 0.003), shade: Math.floor(rand(80, 115)) };
+}
+
+function makeWorld(difficulty, demo) {
+    const w = {
+        difficulty, demo, score: 0, time: 0,
+        player: makePlayer(ARENA.x, ARENA.y),
+        enemies: [], bullets: [], particles: [], asteroids: [],
+        spawnT: 30, pendingLevels: 0, over: false, victory: false, endT: 0,
+        shake: 0, bossSpawned: false, bossBurstT: 0,
+        demoSide: 1, demoTarget: { x: 0, y: 0 }, kills: 0
+    };
+    let tries = 0;
+    while (w.asteroids.length < 28 && tries < 800) {
+        tries++;
+        const a = rand(0, TAU), d = Math.sqrt(Math.random()) * (ARENA.r - 140);
+        const x = ARENA.x + Math.cos(a) * d, y = ARENA.y + Math.sin(a) * d, r = rand(28, 62);
+        if (Math.hypot(x - ARENA.x, y - ARENA.y) < r + 180) continue;
+        // оставляем проходы между астероидами, чтобы корабли могли пролететь
+        if (w.asteroids.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 85)) continue;
+        w.asteroids.push(makeAsteroid(x, y, r));
+    }
+    return w;
+}
+
+function makeEnemy(type, x, y, d) {
+    const e = {
+        type, x, y, vx: 0, vy: 0, r: 20, hp: 60 + d * 20, speed: 2 + d * 0.2,
+        fireRate: Math.max(18, 50 - d * 3), cd: rand(30, 70), aim: 0, angle: 0, spin: rand(0, TAU),
+        flash: 0, dead: false, side: Math.random() < 0.5 ? -1 : 1, sideT: rand(120, 300),
+        sides: new Map(), chkX: x, chkY: y, chkT: 0,
+        accent: `hsl(${Math.floor(rand(345, 375)) % 360}, 90%, 60%)`
+    };
+    if (type === 'heavy') {
+        e.r = 30; e.hp *= 1.8; e.speed *= 0.85; e.accent = '#ff4fa0';
+    } else if (type === 'boss') {
+        // даём 2 с на то, чтобы осмотреться, и стреляет реже прежнего
+        e.r = 50; e.hp = 2000; e.speed = 1.8; e.fireRate = 20; e.cd = 120; e.accent = '#ff3a5c';
+    }
+    e.maxHp = e.hp;
+    return e;
+}
+
+// ================= Физика и ИИ =================
+function moveBody(w, b, vx, vy) {
+    b.x += vx; b.y += vy;
+    // Скольжение по астероидам: выталкиваем по нормали, касательная скорость сохраняется
+    for (let it = 0; it < 2; it++) {
+        for (const o of w.asteroids) {
+            const ox = b.x - o.x, oy = b.y - o.y, d = Math.hypot(ox, oy), min = o.r * 0.95 + b.r;
+            if (d < min && d > 0.001) { b.x = o.x + ox / d * min; b.y = o.y + oy / d * min; }
+        }
+    }
+    const ax = b.x - ARENA.x, ay = b.y - ARENA.y, ad = Math.hypot(ax, ay), max = ARENA.r - b.r;
+    if (ad > max) { b.x = ARENA.x + ax / ad * max; b.y = ARENA.y + ay / ad * max; }
+}
+
+// Желаемое направление (dx, dy) → направление с объездом астероидов и раздвижкой роя
+function steer(w, e, dx, dy) {
+    let fx = dx, fy = dy;
+    const R = 85 + e.r;
+    for (const o of w.asteroids) {
+        const ox = e.x - o.x, oy = e.y - o.y, d = Math.hypot(ox, oy) || 1;
+        const gap = d - o.r - e.r;
+        if (gap > R) { e.sides.delete(o); continue; }
+        const nx = ox / d, ny = oy / d;
+        const ahead = -(nx * dx + ny * dy);        // > 0 — астероид впереди по курсу
+        if (ahead < -0.2 && gap > 12) continue;
+        const k = 1 - Math.max(gap, 0) / R;         // 0..1, ближе — сильнее
+        const tx = -ny, ty = nx;                   // касательная
+        let sign = e.sides.get(o);
+        if (sign === undefined) {                  // сторону обхода выбираем один раз и держим
+            const s = tx * dx + ty * dy;
+            sign = Math.abs(s) < 0.15 ? e.side : Math.sign(s);
+            e.sides.set(o, sign);
+        }
+        const push = Math.max(0, ahead) + 0.25;
+        fx += tx * sign * k * 1.8 * push + nx * k * k * 1.3;
+        fy += ty * sign * k * 1.8 * push + ny * k * k * 1.3;
+    }
+    for (const o of w.enemies) {
+        if (o === e || o.dead) continue;
+        const ox = e.x - o.x, oy = e.y - o.y, d = Math.hypot(ox, oy) || 1, min = e.r + o.r + 16;
+        if (d < min) { const k = (1 - d / min) * 1.6; fx += ox / d * k; fy += oy / d * k; }
+    }
+    const L = Math.hypot(fx, fy) || 1;
+    return [fx / L, fy / L];
+}
+
+function checkStuck(e, wantsMove) {
+    if (++e.chkT < 60) return;
+    const moved = Math.hypot(e.x - e.chkX, e.y - e.chkY);
+    if (wantsMove && moved < 18) {
+        // застрял — меняем сторону обхода
+        e.side *= -1;
+        for (const [k, v] of e.sides) e.sides.set(k, -v);
+    }
+    e.chkX = e.x; e.chkY = e.y; e.chkT = 0;
+}
+
+function spawnEnemy(w) {
+    const p = w.player;
+    if (w.difficulty === 10) {
+        if (!w.bossSpawned) {
+            w.bossSpawned = true;
+            const a = rand(0, TAU);
+            const pos = freeSpot(w, p.x + Math.cos(a) * 520, p.y + Math.sin(a) * 520, 50);
+            w.enemies.push(makeEnemy('boss', pos.x, pos.y, w.difficulty));
+        }
+        return;
+    }
+    if (w.enemies.length >= w.difficulty) return;
+    if (w.spawnT > 0) { w.spawnT--; return; }
+    w.spawnT = 35;
+    const d = w.difficulty;
+    const heavy = Math.random() < 0.10 + d * 0.03;
+    const r = heavy ? 30 : 20;
+    const a = rand(0, TAU), dist = Math.max(W, H) / 2 + rand(80, 220);
+    const pos = freeSpot(w, p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, r);
+    w.enemies.push(makeEnemy(heavy ? 'heavy' : 'drone', pos.x, pos.y, d));
+}
+
+function freeSpot(w, x, y, r) {
+    for (let t = 0; t < 25; t++) {
+        const ax = x - ARENA.x, ay = y - ARENA.y, ad = Math.hypot(ax, ay), max = ARENA.r - r - 40;
+        if (ad > max) { x = ARENA.x + ax / ad * max; y = ARENA.y + ay / ad * max; }
+        if (!w.asteroids.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 10)) return { x, y };
+        x += rand(-120, 120); y += rand(-120, 120);
+    }
+    return { x, y };
+}
+
+function addBullet(w, src, a, isPlayer, dmg) {
+    const sp = isPlayer ? 11 : 7.5;
+    w.bullets.push({
+        x: src.x + Math.cos(a) * (src.r + 6), y: src.y + Math.sin(a) * (src.r + 6),
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: isPlayer ? 4 : 5,
+        life: isPlayer ? 62 : 90, p: isPlayer,
+        dmg: isPlayer ? src.damage : dmg,
+        pierce: isPlayer ? src.pierce : 0, bounce: isPlayer ? src.bounce : 0,
+        hit: isPlayer ? [] : null
+    });
+}
+
+function playerShoot(w) {
+    const p = w.player;
+    p.cd = p.fireRate;
+    const n = p.shots;
+    for (let i = 0; i < n; i++) addBullet(w, p, p.aim + (i - (n - 1) / 2) * 0.13, true);
+    for (let i = 0; i < p.rear; i++) addBullet(w, p, p.aim + Math.PI + (i - (p.rear - 1) / 2) * 0.22, true);
+}
+
+function burst(w, x, y, color, n, spd, size, life) {
+    if (w.particles.length > 700) return;
+    for (let i = 0; i < n; i++) {
+        const a = rand(0, TAU), s = rand(0.2, 1) * spd;
+        w.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: life * rand(0.6, 1), max: life, color, size: size * rand(0.6, 1.2) });
+    }
+}
+
+function gainExp(w, amount) {
+    const p = w.player;
+    p.exp += amount;
+    while (p.exp >= 100) { p.exp -= 100; p.level++; w.pendingLevels++; }
+}
+
+function hitEnemy(w, e, dmg) {
+    e.hp -= dmg; e.flash = 5;
+    if (e.hp > 0) return;
+    e.dead = true;
+    w.kills++;
+    burst(w, e.x, e.y, e.accent, 16 + e.r, 5 + e.r * 0.05, 3.2, 40);
+    burst(w, e.x, e.y, '#c8d2e6', 10, 3, 2.5, 50);
+    w.shake = Math.max(w.shake, e.type === 'boss' ? 16 : 3);
+    if (e.type === 'boss') {
+        w.victory = true; w.score += 5000; w.endT = 90;
+        burst(w, e.x, e.y, '#ffd34f', 60, 9, 4, 70);
+    } else {
+        w.score += 100 * w.difficulty;
+        gainExp(w, 30 * w.player.xpMul);
+    }
+}
+
+function damagePlayer(w, dmg) {
+    const p = w.player;
+    if (p.dead) return;
+    if (p.shieldUp) {
+        p.shieldUp = false; p.shieldCd = p.shieldMax;
+        burst(w, p.x, p.y, '#7fdcff', 18, 4, 2.4, 26);
+        return;
+    }
+    if (w.demo) dmg *= 0.3;
+    p.hp -= dmg; p.hitFlash = 7; w.shake = Math.max(w.shake, 6);
+    if (!w.demo) haptic('hit');
+    if (p.hp <= 0) {
+        if (w.demo) { p.hp = p.maxHp; return; }
+        p.hp = 0; p.dead = true; w.over = true; w.endT = 80;
+        burst(w, p.x, p.y, '#4fd8ff', 50, 7, 3.5, 60);
+        burst(w, p.x, p.y, '#ffb347', 30, 5, 3, 50);
+    }
+}
+
+// ================= Ввод =================
+const keys = {};
+const mouse = { x: 0, y: 0, down: false };
+const joy = { id: null, sx: 0, sy: 0, cx: 0, cy: 0 };
+let aimTouchId = null, isTouch = false, touchHintT = 0;
+
+function readInput(w) {
+    const p = w.player;
+    let dx = 0, dy = 0;
+    if (keys.KeyW || keys.ArrowUp) dy -= 1;
+    if (keys.KeyS || keys.ArrowDown) dy += 1;
+    if (keys.KeyA || keys.ArrowLeft) dx -= 1;
+    if (keys.KeyD || keys.ArrowRight) dx += 1;
+    if (joy.id !== null) {
+        const jx = joy.cx - joy.sx, jy = joy.cy - joy.sy, d = Math.hypot(jx, jy);
+        if (d > 10) { const k = Math.min(1, d / 50); dx = jx / d * k; dy = jy / d * k; }
+    }
+    const L = Math.hypot(dx, dy);
+    if (L > 1) { dx /= L; dy /= L; }
+    p.aim = Math.atan2(mouse.y - H / 2, mouse.x - W / 2);
+    return [dx, dy, mouse.down || !!keys.Space];
+}
+
+// Автопилот для живого фона меню
+function demoBrain(w) {
+    const p = w.player;
+    let near = null, nd = Infinity;
+    for (const e of w.enemies) { const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < nd) { nd = d; near = e; } }
+    let dx = 0, dy = 0, fire = false;
+    if (w.time % 240 === 0) w.demoSide = Math.random() < 0.5 ? -1 : 1;
+    if (near) {
+        const ux = (near.x - p.x) / nd, uy = (near.y - p.y) / nd;
+        p.aim = Math.atan2(uy, ux) + Math.sin(w.time * 0.05) * 0.05;
+        fire = nd < 560;
+        if (nd > 320) { dx = ux; dy = uy; }
+        else if (nd < 200) { dx = -ux; dy = -uy; }
+        else { dx = -uy * w.demoSide; dy = ux * w.demoSide; }
+    } else {
+        if (Math.hypot(w.demoTarget.x - p.x, w.demoTarget.y - p.y) < 60 || w.time % 300 === 0) {
+            const a = rand(0, TAU), r = rand(0, ARENA.r * 0.6);
+            w.demoTarget = { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r };
+        }
+        const tx = w.demoTarget.x - p.x, ty = w.demoTarget.y - p.y, d = Math.hypot(tx, ty) || 1;
+        dx = tx / d; dy = ty / d;
+        p.aim = Math.atan2(dy, dx);
+    }
+    if (dx || dy) [dx, dy] = steer(w, p, dx, dy);
+    if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.15);
+    return [dx * 0.85, dy * 0.85, fire];
+}
+
+// ================= Шаг мира =================
+function stepWorld(w) {
+    w.time++;
+    for (const o of w.asteroids) o.rot += o.rs;
+    if (w.shake > 0.2) w.shake *= 0.86; else w.shake = 0;
+
+    if (w.endT > 0) {
+        updateBullets(w); updateParticles(w);
+        if (--w.endT === 0) onWorldEnd(w);
+        return;
+    }
+
+    const p = w.player;
+    const [dx, dy, fire] = w.demo ? demoBrain(w) : readInput(w);
+    p.moving = Math.abs(dx) + Math.abs(dy) > 0.05;
+    p.vx = p.vx * 0.7 + dx * p.speed * 0.3;
+    p.vy = p.vy * 0.7 + dy * p.speed * 0.3;
+    moveBody(w, p, p.vx, p.vy);
+    if (p.cd > 0) p.cd--;
+    if (fire && p.cd <= 0) playerShoot(w);
+    if (p.hitFlash > 0) p.hitFlash--;
+    if (p.shieldMax > 0 && !p.shieldUp && --p.shieldCd <= 0) p.shieldUp = true;
+
+    spawnEnemy(w);
+    updateEnemies(w);
+    updateBullets(w);
+    w.enemies = w.enemies.filter(e => !e.dead);
+    updateParticles(w);
+
+    if (w.pendingLevels > 0 || w.bonusPicks > 0) {
+        if (w.demo) {
+            w.pendingLevels--;
+            const c = pickChoices(p, 1)[0];
+            if (c) takeUpgrade(p, c);
+        } else if (state === 'playing' && w.endT === 0) {
+            openUpgrade();
+        }
+    }
+    if (w.demo && w.time > 60 * 100) demoWorld = makeWorld(5, true);
+}
+
+function updateEnemies(w) {
+    const p = w.player;
+    for (const e of w.enemies) {
+        if (e.cd > 0) e.cd--;
+        if (e.flash > 0) e.flash--;
+        e.spin += e.type === 'boss' ? 0.02 : 0.05;
+        if (--e.sideT <= 0) { e.sideT = rand(150, 360); e.side *= -1; }
+
+        const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist, uy = dy / dist;
+        const near = e.type === 'boss' ? 170 : 110, far = e.type === 'boss' ? 260 : 170;
+        let wx, wy, wantsMove = true;
+        if (dist > far) { wx = ux; wy = uy; }
+        else if (dist < near) { wx = -ux * 0.8 - uy * e.side * 0.6; wy = -uy * 0.8 + ux * e.side * 0.6; }
+        else { wx = -uy * e.side; wy = ux * e.side; wantsMove = false; }
+        const wl = Math.hypot(wx, wy) || 1;
+        const [sx, sy] = steer(w, e, wx / wl, wy / wl);
+        e.vx = e.vx * 0.85 + sx * e.speed * 0.15;
+        e.vy = e.vy * 0.85 + sy * e.speed * 0.15;
+        moveBody(w, e, e.vx, e.vy);
+        if (Math.hypot(e.vx, e.vy) > 0.2) e.angle = Math.atan2(e.vy, e.vx);
+        checkStuck(e, wantsMove && dist > far);
+
+        e.aim = Math.atan2(dy, dx);
+        if (dist < 520 && e.cd <= 0 && !p.dead) {
+            e.cd = e.fireRate;
+            const dmg = e.type === 'boss' ? 9 : 6 + w.difficulty;
+            if (e.type === 'heavy') {
+                addBullet(w, e, e.aim - 0.08, false, dmg);
+                addBullet(w, e, e.aim + 0.08, false, dmg);
+            } else {
+                addBullet(w, e, e.aim + rand(-0.04, 0.04), false, dmg);
+            }
+        }
+        if (e.type === 'boss' && ++w.bossBurstT >= 300) {
+            w.bossBurstT = 0;
+            for (let i = 0; i < 14; i++) addBullet(w, e, i / 14 * TAU + e.spin, false, 8);
+        }
+    }
+}
+
+function updateBullets(w) {
+    const p = w.player;
+    for (let i = w.bullets.length - 1; i >= 0; i--) {
+        const b = w.bullets[i];
+        b.x += b.vx; b.y += b.vy; b.life--;
+        for (const o of w.asteroids) {
+            const ox = b.x - o.x, oy = b.y - o.y, d = Math.hypot(ox, oy), min = o.r * 0.95 + b.r;
+            if (d >= min) continue;
+            const nx = ox / d, ny = oy / d, dot = b.vx * nx + b.vy * ny;
+            if (b.bounce > 0 && dot < 0) {
+                b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny;
+                b.x = o.x + nx * (min + 1); b.y = o.y + ny * (min + 1);
+                b.bounce--; b.life = Math.max(b.life, 35);
+                burst(w, b.x, b.y, '#9ff6ff', 4, 2, 1.8, 14);
+            } else {
+                b.life = 0;
+                burst(w, b.x, b.y, b.p ? '#9ff6ff' : '#ff8a9c', 4, 2, 1.8, 14);
+            }
+            break;
+        }
+        if (b.life > 0) {
+            if (b.p) {
+                for (const e of w.enemies) {
+                    if (e.dead || b.hit.includes(e)) continue;
+                    if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + b.r) {
+                        hitEnemy(w, e, b.dmg);
+                        b.hit.push(e);
+                        burst(w, b.x, b.y, '#bff8ff', 5, 3, 2, 14);
+                        if (b.pierce > 0) b.pierce--; else b.life = 0;
+                        break;
+                    }
+                }
+            } else if (!p.dead && Math.hypot(b.x - p.x, b.y - p.y) < p.r + b.r) {
+                b.life = 0;
+                damagePlayer(w, b.dmg);
+            }
+        }
+        if (b.life <= 0) w.bullets.splice(i, 1);
+    }
+}
+
+function updateParticles(w) {
+    for (let i = w.particles.length - 1; i >= 0; i--) {
+        const q = w.particles[i];
+        q.x += q.vx; q.y += q.vy; q.vx *= 0.94; q.vy *= 0.94;
+        if (--q.life <= 0) w.particles.splice(i, 1);
+    }
+}
+
+// ================= Отрисовка =================
+const STARS = [];
+for (let i = 0; i < 260; i++) {
+    STARS.push({ x: rand(0, 2048), y: rand(0, 2048), z: [0.12, 0.3, 0.55][i % 3], s: rand(0.6, 1.9), a: rand(0.35, 1) });
+}
+const NEBULAE = [
+    { x: 300, y: 200, r: 700, c: 'rgba(90, 60, 200, 0.16)' },
+    { x: 1500, y: 1300, r: 800, c: 'rgba(30, 120, 200, 0.13)' },
+    { x: 1200, y: 300, r: 500, c: 'rgba(200, 50, 120, 0.09)' }
+];
+
+function drawBackground(camX, camY) {
+    ctx.fillStyle = '#05070f';
+    ctx.fillRect(0, 0, W, H);
+    for (const n of NEBULAE) {
+        const T = 2600;
+        const x = ((n.x - camX * 0.06) % T + T) % T - 400, y = ((n.y - camY * 0.06) % T + T) % T - 400;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, n.r);
+        g.addColorStop(0, n.c); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - n.r, y - n.r, n.r * 2, n.r * 2);
+    }
+    const T = 2048;
+    for (const s of STARS) {
+        const bx = ((s.x - camX * s.z) % T + T) % T, by = ((s.y - camY * s.z) % T + T) % T;
+        ctx.globalAlpha = s.a;
+        ctx.fillStyle = s.z > 0.5 ? '#ffffff' : '#a9c4ff';
+        for (let x = bx; x < W; x += T) for (let y = by; y < H; y += T) ctx.fillRect(x, y, s.s, s.s);
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawArena(w) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(79, 216, 255, 0.10)'; ctx.lineWidth = 26;
+    ctx.beginPath(); ctx.arc(ARENA.x, ARENA.y, ARENA.r + 13, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(79, 216, 255, 0.45)'; ctx.lineWidth = 2;
+    ctx.setLineDash([18, 14]); ctx.lineDashOffset = -w.time * 0.5;
+    ctx.beginPath(); ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, TAU); ctx.stroke();
+    ctx.restore();
+}
+
+function drawAsteroid(o) {
+    ctx.save();
+    ctx.translate(o.x, o.y); ctx.rotate(o.rot);
+    const s = o.shade;
+    ctx.fillStyle = `rgb(${s}, ${s - 10}, ${s - 22})`;
+    ctx.strokeStyle = `rgb(${s - 40}, ${s - 48}, ${s - 58})`; ctx.lineWidth = 3;
+    ctx.beginPath();
+    o.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(0, 0, 0, 0.22)`;
+    for (const [x, y, r] of o.craters) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.beginPath(); ctx.arc(-o.r * 0.3, -o.r * 0.3, o.r * 0.45, 0, TAU); ctx.fill();
+    ctx.restore();
+}
+
+function drawPlayer(w) {
+    const p = w.player, r = p.r;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.shieldUp) {
+        const pulse = 0.55 + Math.sin(w.time * 0.12) * 0.15;
+        ctx.fillStyle = 'rgba(80, 200, 255, 0.08)';
+        ctx.strokeStyle = `rgba(130, 225, 255, ${pulse})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, r + 10, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    ctx.rotate(p.aim);
+    // пламя двигателя
+    const fl = r * (p.moving ? rand(1.0, 1.6) : rand(0.4, 0.7));
+    ctx.fillStyle = 'rgba(255, 150, 50, 0.85)';
+    ctx.beginPath(); ctx.moveTo(-r * 0.55, -r * 0.3); ctx.lineTo(-r * 0.55 - fl, 0); ctx.lineTo(-r * 0.55, r * 0.3); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 240, 180, 0.9)';
+    ctx.beginPath(); ctx.moveTo(-r * 0.55, -r * 0.15); ctx.lineTo(-r * 0.55 - fl * 0.5, 0); ctx.lineTo(-r * 0.55, r * 0.15); ctx.fill();
+    // крылья
+    const gold = !w.demo && goldenOn();
+    ctx.fillStyle = p.hitFlash > 0 ? '#ffffff' : (gold ? '#b9851a' : '#2a74c0');
+    ctx.beginPath();
+    ctx.moveTo(r * 0.2, 0); ctx.lineTo(-r * 0.85, -r * 1.1); ctx.lineTo(-r * 0.55, -r * 0.2);
+    ctx.lineTo(-r * 0.55, r * 0.2); ctx.lineTo(-r * 0.85, r * 1.1); ctx.closePath(); ctx.fill();
+    // пушки на крыльях
+    ctx.fillStyle = '#c9ecff';
+    ctx.fillRect(-r * 0.3, -r * 0.78, r * 0.7, r * 0.14);
+    ctx.fillRect(-r * 0.3, r * 0.64, r * 0.7, r * 0.14);
+    // корпус
+    ctx.fillStyle = p.hitFlash > 0 ? '#ffffff' : (gold ? '#ffd34f' : '#4fd8ff');
+    ctx.beginPath();
+    ctx.moveTo(r * 1.4, 0); ctx.lineTo(-r * 0.75, -r * 0.45); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r * 0.75, r * 0.45);
+    ctx.closePath(); ctx.fill();
+    // кабина
+    ctx.fillStyle = '#0b2540';
+    ctx.beginPath(); ctx.ellipse(r * 0.35, 0, r * 0.34, r * 0.16, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+}
+
+function drawEnemy(w, e) {
+    const r = e.r, white = e.flash > 0;
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    if (e.type === 'boss') {
+        ctx.save(); ctx.rotate(e.spin);
+        ctx.fillStyle = white ? '#fff' : '#a3213f';
+        for (let i = 0; i < 12; i++) {
+            ctx.rotate(TAU / 12);
+            ctx.beginPath(); ctx.moveTo(r * 0.85, -r * 0.16); ctx.lineTo(r * 1.35, 0); ctx.lineTo(r * 0.85, r * 0.16); ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = white ? '#fff' : '#3a2340';
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#ff3a5c'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.78, e.spin * -2, e.spin * -2 + TAU * 0.8); ctx.stroke();
+        ctx.fillStyle = '#5b3566';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, TAU); ctx.fill();
+    } else if (e.type === 'heavy') {
+        ctx.save(); ctx.rotate(e.aim);
+        ctx.fillStyle = white ? '#fff' : '#5a4a6e';
+        ctx.fillRect(r * 0.2, -r * 0.95, r * 0.9, r * 0.3);
+        ctx.fillRect(r * 0.2, r * 0.65, r * 0.9, r * 0.3);
+        ctx.restore();
+        ctx.save(); ctx.rotate(e.angle);
+        ctx.fillStyle = white ? '#fff' : '#7c6a92';
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = e.accent; ctx.lineWidth = 3; ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#2a2236';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, TAU); ctx.fill();
+    } else {
+        ctx.save(); ctx.rotate(e.angle);
+        ctx.strokeStyle = '#8d97ab'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.7); ctx.lineTo(-r * 1.1, -r * 1.05);
+        ctx.moveTo(-r * 0.4, r * 0.7); ctx.lineTo(-r * 1.1, r * 1.05); ctx.stroke();
+        ctx.fillStyle = e.accent;
+        ctx.beginPath(); ctx.arc(-r * 1.1, -r * 1.05, 2.5, 0, TAU); ctx.arc(-r * 1.1, r * 1.05, 2.5, 0, TAU); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = white ? '#fff' : '#9aa4b8';
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+        ctx.strokeStyle = e.accent; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.82, e.spin, e.spin + TAU * 0.7); ctx.stroke();
+        ctx.fillStyle = '#2b3040';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, TAU); ctx.fill();
+    }
+    // глаз робота смотрит на игрока
+    const er = e.type === 'boss' ? r * 0.3 : r * 0.28, eo = e.type === 'boss' ? r * 0.18 : r * 0.22;
+    const ex = Math.cos(e.aim) * eo, ey = Math.sin(e.aim) * eo;
+    ctx.fillStyle = 'rgba(255, 60, 90, 0.35)';
+    ctx.beginPath(); ctx.arc(ex, ey, er * 1.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff2a4a';
+    ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe3e8';
+    ctx.beginPath(); ctx.arc(ex + er * 0.25, ey - er * 0.25, er * 0.3, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    if (e.hp < e.maxHp && e.type !== 'boss') {
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(e.x - r, e.y - r - 12, r * 2, 5);
+        ctx.fillStyle = '#ff5a6e';
+        ctx.fillRect(e.x - r, e.y - r - 12, r * 2 * Math.max(0, e.hp / e.maxHp), 5);
+    }
+}
+
+function drawBullets(w) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    const gold = !w.demo && goldenOn();
+    for (const b of w.bullets) {
+        if (b.p) {
+            const k = 1.3;
+            ctx.strokeStyle = gold ? 'rgba(255, 200, 60, 0.3)' : 'rgba(80, 220, 255, 0.28)'; ctx.lineWidth = 9;
+            ctx.beginPath(); ctx.moveTo(b.x - b.vx * k, b.y - b.vy * k); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.strokeStyle = gold ? '#fff1b8' : '#d8fbff'; ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.moveTo(b.x - b.vx * k, b.y - b.vy * k); ctx.lineTo(b.x, b.y); ctx.stroke();
+        } else {
+            ctx.fillStyle = 'rgba(255, 60, 100, 0.3)';
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.2, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#ff8aa0';
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
+function drawParticles(w) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const q of w.particles) {
+        ctx.globalAlpha = Math.max(0, q.life / q.max);
+        ctx.fillStyle = q.color;
+        ctx.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size);
+    }
+    ctx.restore();
+}
+
+// Стрелки на роботов за пределами экрана
+function drawArrows(w, camX, camY) {
+    const m = 32, p = w.player;
+    for (const e of w.enemies) {
+        const sx = e.x - camX + W / 2, sy = e.y - camY + H / 2;
+        if (sx > -e.r && sx < W + e.r && sy > -e.r && sy < H + e.r) continue;
+        // рамка для стрелок начинается ниже шапки Telegram
+        const cy = (H + SAFE_TOP) / 2, hh = (H - SAFE_TOP) / 2 - m;
+        const a = Math.atan2(sy - cy, sx - W / 2), c = Math.cos(a), s = Math.sin(a);
+        const t = Math.min((W / 2 - m) / Math.max(Math.abs(c), 1e-6), hh / Math.max(Math.abs(s), 1e-6));
+        const ax = W / 2 + c * t, ay = cy + s * t;
+        const dist = Math.hypot(e.x - p.x, e.y - p.y);
+        const boss = e.type === 'boss';
+        const size = boss ? 17 + Math.sin(w.time * 0.15) * 3 : (e.type === 'heavy' ? 13 : 11);
+        ctx.save();
+        ctx.translate(ax, ay); ctx.rotate(a);
+        ctx.globalAlpha = boss ? 1 : clamp(1.25 - dist / 1400, 0.35, 1);
+        ctx.fillStyle = boss ? '#ff3a5c' : (e.type === 'heavy' ? '#ff6fb0' : '#ff5a5a');
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(size, 0); ctx.lineTo(-size * 0.75, -size * 0.8); ctx.lineTo(-size * 0.35, 0); ctx.lineTo(-size * 0.75, size * 0.8);
+        ctx.closePath(); ctx.stroke(); ctx.fill();
+        ctx.restore();
+    }
+}
+
+function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function bar(x, y, w, h, frac, color) {
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    roundRect(x, y, w, h, h / 2); ctx.fill();
+    if (frac > 0) { ctx.fillStyle = color; roundRect(x, y, Math.max(h, w * clamp(frac, 0, 1)), h, h / 2); ctx.fill(); }
+}
+
+function drawHUD(w) {
+    const p = w.player;
+    const ups = Object.keys(p.up).filter(id => id !== 'repair');
+    const pw = 236, ph = 118 + (ups.length ? 30 : 0);
+    ctx.save();
+    const hs = W < 520 ? 0.74 : 1;   // на телефоне панель компактнее
+    ctx.save();
+    ctx.scale(hs, hs);
+    ctx.fillStyle = 'rgba(6, 12, 28, 0.72)'; ctx.strokeStyle = 'rgba(120, 190, 255, 0.25)'; ctx.lineWidth = 1;
+    roundRect(12, 12, pw, ph, 10); ctx.fill(); ctx.stroke();
+
+    ctx.font = '600 12px "Segoe UI", sans-serif'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#8ea6c8';
+    ctx.fillText(w.difficulty === 10 ? t('hudBoss') : t('hudLevel', { d: w.difficulty }), 26, 33);
+
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 14px "Segoe UI", sans-serif';
+    ctx.fillText(`${t('hudPilot')}  LVL ${p.level}`, 26, 55);
+    ctx.fillStyle = '#8ea6c8'; ctx.font = '12px "Segoe UI", sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(`${Math.floor(p.exp)}/100`, 12 + pw - 14, 55);
+    ctx.textAlign = 'left';
+    bar(26, 61, pw - 28, 6, p.exp / 100, '#9b7bff');
+
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 14px "Segoe UI", sans-serif';
+    ctx.fillText(t('hudShields'), 26, 87);
+    ctx.fillStyle = '#8ea6c8'; ctx.font = '12px "Segoe UI", sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(`${Math.ceil(p.hp)}/${p.maxHp}`, 12 + pw - 14, 87);
+    ctx.textAlign = 'left';
+    const hf = p.hp / p.maxHp;
+    bar(26, 93, pw - 28, 6, hf, hf > 0.5 ? '#4fe0a0' : hf > 0.25 ? '#ffc94f' : '#ff4d6a');
+
+    ctx.fillStyle = '#ffd34f'; ctx.font = '700 14px "Segoe UI", sans-serif';
+    ctx.fillText(`${t('hudScore')}: ${w.score}`, 26, 120);
+    if (p.shieldMax > 0) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = p.shieldUp ? '#7fdcff' : '#5a6b85'; ctx.font = '12px "Segoe UI", sans-serif';
+        ctx.fillText(p.shieldUp ? t('shieldReady') : t('shieldIn', { n: Math.ceil(p.shieldCd / 60) }), 12 + pw - 14, 120);
+        ctx.textAlign = 'left';
+    }
+    if (ups.length) {
+        let x = 26;
+        ctx.font = '16px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        for (const id of ups) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(UPG_BY_ID[id].icon, x, 148);
+            ctx.font = '700 10px "Segoe UI", sans-serif'; ctx.fillStyle = '#4fd8ff';
+            ctx.fillText(p.up[id], x + 17, 150);
+            ctx.font = '16px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+            x += 31;
+        }
+    }
+
+    ctx.restore();
+
+    // Полоса здоровья босса
+    const boss = w.enemies.find(e => e.type === 'boss');
+    if (boss) {
+        const bw = Math.min(420, W - 140), bx = (W - bw) / 2;
+        const top = W < 640 ? (12 + ph) * hs + 14 : 22;
+        ctx.textAlign = 'center'; ctx.fillStyle = '#ff9aac'; ctx.font = '700 13px "Segoe UI", sans-serif';
+        ctx.fillText(t('bossBar'), W / 2, top + 2);
+        bar(bx, top + 9, bw, 10, boss.hp / boss.maxHp, '#ff3a5c');
+        ctx.textAlign = 'left';
+    }
+
+    if (isTouch && touchHintT > 0) {
+        ctx.globalAlpha = Math.min(1, touchHintT / 60);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#cfe0f7'; ctx.font = '14px "Segoe UI", sans-serif';
+        ctx.fillText(t('touchHint'), W / 2, H - 28);
+        ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+}
+
+function drawJoystick() {
+    if (joy.id === null) return;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(joy.sx, joy.sy, 50, 0, TAU); ctx.fill(); ctx.stroke();
+    const dx = joy.cx - joy.sx, dy = joy.cy - joy.sy, d = Math.hypot(dx, dy), k = d > 50 ? 50 / d : 1;
+    ctx.fillStyle = 'rgba(79, 216, 255, 0.45)';
+    ctx.beginPath(); ctx.arc(joy.sx + dx * k, joy.sy + dy * k, 24, 0, TAU); ctx.fill();
+}
+
+function renderWorld(w) {
+    const p = w.player;
+    let camX = p.x, camY = p.y;
+    if (w.demo) camY -= H * 0.3;   // в меню корабль летает ниже кнопок
+    if (w.shake > 0) { camX += rand(-w.shake, w.shake); camY += rand(-w.shake, w.shake); }
+    drawBackground(camX, camY);
+    ctx.save();
+    ctx.translate(W / 2 - camX, H / 2 - camY);
+    drawArena(w);
+    const vx = W / 2 + 80, vy = H / 2 + 80;
+    for (const o of w.asteroids) if (Math.abs(o.x - camX) < vx + o.r && Math.abs(o.y - camY) < vy + o.r) drawAsteroid(o);
+    drawBullets(w);
+    for (const e of w.enemies) if (Math.abs(e.x - camX) < vx + e.r * 1.4 && Math.abs(e.y - camY) < vy + e.r * 1.4) drawEnemy(w, e);
+    if (!p.dead) drawPlayer(w);
+    drawParticles(w);
+    ctx.restore();
+    if (!w.demo) {
+        drawArrows(w, camX, camY);
+        ctx.save(); ctx.translate(0, SAFE_TOP);   // под шапкой Telegram в полноэкранном режиме
+        drawHUD(w);
+        ctx.restore();
+        drawJoystick();
+    }
+}
+
+// ================= Экраны и сохранение =================
+const $ = id => document.getElementById(id);
+const SCREENS = { menu: $('mainMenu'), levels: $('levelMenu'), howto: $('howTo'), shop: $('shopMenu'), paused: $('pauseMenu'), upgrade: $('upgradeMenu'), end: $('endScreen') };
+const pauseBtn = $('pauseBtn');
+let state = 'menu';
+let G = null;
+let demoWorld = makeWorld(5, true);
+const isMenuState = () => state === 'menu' || state === 'levels' || state === 'howto' || state === 'shop';
+
+// ================= Telegram Mini App =================
+// Адрес сервера бота (Cloudflare Worker): создаёт счета на оплату в Stars.
+const PAY_API = '';
+const TG = window.Telegram && window.Telegram.WebApp;
+const inTG = !!(TG && TG.initData);
+const tgAtLeast = v => { try { return !!(TG && TG.isVersionAtLeast && TG.isVersionAtLeast(v)); } catch (e) { return false; } };
+let SAFE_TOP = 0, adOpen = false;
+const OWNED_KEY = 'starSwarm.owned.v1';
+
+function gameplayMark(on) {
+    // В игре просим подтверждение перед закрытием, чтобы случайно не потерять бой
+    try { if (inTG && tgAtLeast('6.2')) on ? TG.enableClosingConfirmation() : TG.disableClosingConfirmation(); } catch (e) {}
+}
+
+let lastHaptic = 0;
+function haptic(kind) {
+    if (!inTG || !TG.HapticFeedback || !tgAtLeast('6.1')) return;
+    const now = performance.now();
+    if (kind === 'hit' && now - lastHaptic < 120) return;
+    lastHaptic = now;
+    try {
+        if (kind === 'hit') TG.HapticFeedback.impactOccurred('light');
+        else if (kind === 'success') TG.HapticFeedback.notificationOccurred('success');
+        else if (kind === 'error') TG.HapticFeedback.notificationOccurred('error');
+    } catch (e) {}
+}
+
+function updateSafeArea() {
+    if (!inTG) return;
+    const a = TG.safeAreaInset || {}, c = TG.contentSafeAreaInset || {};
+    SAFE_TOP = (a.top || 0) + (c.top || 0);
+    const bottom = (a.bottom || 0) + (c.bottom || 0);
+    document.documentElement.style.setProperty('--safe-top', SAFE_TOP + 'px');
+    document.documentElement.style.setProperty('--safe-bottom', bottom + 'px');
+}
+
+// Облачное хранилище Telegram: прогресс не теряется при смене телефона
+const cloudOk = () => inTG && TG.CloudStorage && tgAtLeast('6.9');
+const cloudKey = k => k.replace(/[^A-Za-z0-9_-]/g, '_');
+function cloudSet(key, value) {
+    if (!cloudOk()) return;
+    try { TG.CloudStorage.setItem(cloudKey(key), value === null ? '' : JSON.stringify(value), () => {}); } catch (e) {}
+}
+function cloudLoadAll() {
+    return new Promise(resolve => {
+        if (!cloudOk()) return resolve();
+        const keys = [SAVE_KEY, BEST_KEY, OWNED_KEY];
+        try {
+            TG.CloudStorage.getItems(keys.map(cloudKey), (err, vals) => {
+                if (!err && vals) {
+                    for (const k of keys) {
+                        const v = vals[cloudKey(k)];
+                        if (!v) continue;
+                        try {
+                            const cloud = JSON.parse(v), local = loadJSON(k);
+                            if (k === BEST_KEY && local) { for (const i in cloud) local[i] = Math.max(Number(local[i]) || 0, Number(cloud[i]) || 0); localStorage.setItem(k, JSON.stringify(local)); }
+                            else if (k === OWNED_KEY && local) { localStorage.setItem(k, JSON.stringify({ golden: !!(cloud.golden || local.golden), goldenOn: local.goldenOn !== undefined ? local.goldenOn : cloud.goldenOn, starter: Math.max(cloud.starter || 0, local.starter || 0) })); }
+                            else if (!local) localStorage.setItem(k, v);
+                        } catch (e) {}
+                    }
+                }
+                resolve();
+            });
+        } catch (e) { resolve(); }
+    });
+}
+
+// Покупки
+const owned = () => Object.assign({ golden: false, goldenOn: true, starter: 0 }, loadJSON(OWNED_KEY) || {});
+const setOwned = o => saveJSON(OWNED_KEY, o);
+const goldenOn = () => { const o = owned(); return o.golden && o.goldenOn; };
+
+let toastT = 0;
+function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+let paying = false;
+async function buy(item, onPaid) {
+    if (!inTG || !PAY_API || !tgAtLeast('6.1')) { toast(t('onlyInTg')); return; }
+    if (paying) return;
+    paying = true;
+    toast(t('payWait'));
+    try {
+        const r = await fetch(PAY_API + '/invoice', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item, initData: TG.initData })
+        });
+        const data = await r.json();
+        if (!r.ok || !data.link) throw new Error(data.error || 'no link');
+        adOpen = true;
+        TG.openInvoice(data.link, status => {
+            adOpen = false; paying = false;
+            if (status === 'paid') { onPaid(); haptic('success'); toast(t('payOk')); }
+            else if (status === 'failed') { haptic('error'); toast(t('payFailed')); }
+        });
+    } catch (e) {
+        adOpen = false; paying = false;
+        toast(t('payFailed'));
+    }
+}
+
+function refreshShop() {
+    const o = owned();
+    $('starterState').textContent = o.starter > 0 ? t('starterHave', { n: o.starter }) : '';
+    const g = $('buyGolden');
+    if (o.golden) {
+        $('goldenState').textContent = `${t('owned')} · ${o.goldenOn ? t('on') : t('off')}`;
+        g.textContent = o.goldenOn ? t('turnOff') : t('turnOn');
+        g.classList.add('ghost');
+    } else {
+        $('goldenState').textContent = '';
+        g.textContent = '50 ⭐';
+        g.classList.remove('ghost');
+    }
+}
+
+function applyLang(code) {
+    lang = RU_LANGS.includes(String(code || '').slice(0, 2).toLowerCase()) ? 'ru' : 'en';
+    document.documentElement.lang = lang;
+    document.title = t('docTitle');
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    $('howBody').innerHTML = t('howBody');
+    refreshContinue();
+    refreshShop();
+    if (state === 'levels') buildLevelGrid();
+}
+
+async function initPlatform() {
+    if (!inTG) { applyLang(navigator.language); return; }
+    try {
+        TG.ready();
+        TG.expand();
+        if (tgAtLeast('7.7')) TG.disableVerticalSwipes();   // свайп вниз не закрывает игру
+        if (tgAtLeast('6.1')) { TG.setHeaderColor('#05070f'); TG.setBackgroundColor('#05070f'); }
+        if (tgAtLeast('7.10') && TG.setBottomBarColor) TG.setBottomBarColor('#05070f');
+        const mobile = ['android', 'ios'].includes(TG.platform);
+        if (mobile && tgAtLeast('8.0') && TG.requestFullscreen) TG.requestFullscreen();
+        if (tgAtLeast('8.0')) {
+            updateSafeArea();
+            TG.onEvent('safeAreaChanged', updateSafeArea);
+            TG.onEvent('contentSafeAreaChanged', updateSafeArea);
+            TG.onEvent('fullscreenChanged', updateSafeArea);
+            TG.onEvent('deactivated', () => { if (state === 'playing') pauseGame(); });
+        }
+    } catch (e) {}
+    const user = TG.initDataUnsafe && TG.initDataUnsafe.user;
+    applyLang(user && user.language_code);
+    await cloudLoadAll();
+    refreshContinue(); refreshShop();
+}
+
+function setState(s) {
+    const prev = state;
+    if (prev !== 'playing' && s === 'playing') gameplayMark(true);
+    if (prev === 'playing' && s !== 'playing') gameplayMark(false);
+    state = s;
+    for (const k in SCREENS) SCREENS[k].classList.toggle('show', k === s);
+    pauseBtn.style.display = s === 'playing' ? 'block' : 'none';
+    mouse.down = false;
+    if (s !== 'playing') { joy.id = null; aimTouchId = null; }
+}
+
+function loadJSON(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+function saveJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} cloudSet(key, v); }
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} cloudSet(SAVE_KEY, null); }
+function loadSave() { const s = loadJSON(SAVE_KEY); return s && s.v === 1 && s.up ? s : null; }
+
+function saveRun() {
+    if (!G || G.demo || G.over || G.victory) return;
+    const p = G.player;
+    saveJSON(SAVE_KEY, {
+        v: 1, difficulty: G.difficulty, score: G.score, level: p.level, exp: p.exp, hp: p.hp,
+        up: p.up, pending: G.pendingLevels + (state === 'upgrade' ? 1 : 0)
+    });
+}
+
+function restoreRun(s) {
+    const w = makeWorld(s.difficulty, false), p = w.player;
+    for (const u of UPGRADES) {
+        if (u.replay === false) continue;
+        const n = Math.min(s.up[u.id] || 0, u.max);
+        for (let i = 0; i < n; i++) takeUpgrade(p, u);
+    }
+    if (s.up.repair) p.up.repair = s.up.repair;
+    p.level = s.level; p.exp = s.exp; p.hp = clamp(s.hp, 1, p.maxHp);
+    w.score = s.score; w.pendingLevels = s.pending || 0;
+    return w;
+}
+
+function refreshContinue() {
+    const s = loadSave(), btn = $('btnContinue');
+    btn.disabled = !s;
+    $('continueInfo').textContent = s
+        ? (s.difficulty === 10 ? t('contBoss') : `${t('contLvl')} ${s.difficulty}`) + ` · ${t('contPilot')} ${s.level} · ${s.score} ${t('contPts')}`
+        : t('noSave');
+}
+
+function buildLevelGrid() {
+    const best = loadJSON(BEST_KEY) || {};
+    const grid = $('levelGrid');
+    grid.innerHTML = '';
+    for (let i = 1; i <= 10; i++) {
+        const b = document.createElement('button');
+        b.className = i === 10 ? 'card boss' : 'card';
+        b.innerHTML = `<div class="lv">${i === 10 ? t('boss') : t('level') + ' ' + i}</div>
+            <div class="sub">${i === 10 ? t('bossName') : t('robots') + ': ' + i}</div>
+            <div class="best">${Number(best[i]) > 0 ? t('best') + ': ' + Math.floor(Number(best[i])) : ''}</div>`;
+        b.onclick = () => startNew(i);
+        grid.appendChild(b);
+    }
+    const n = owned().starter;
+    document.querySelector('#levelMenu .hint').textContent = n > 0 ? '🎁 ' + t('starterHave', { n }) : t('levelsHint');
+}
+
+function goMenu() {
+    if (state === 'playing' || state === 'paused') saveRun();
+    refreshContinue();
+    setState('menu');
+}
+
+function startNew(d) {
+    clearSave();
+    G = makeWorld(d, false);
+    const o = owned();
+    if (o.starter > 0) {            // купленный стартовый набор: два улучшения сразу
+        o.starter--; setOwned(o);
+        G.bonusPicks = 2;
+        toast(t('starterUsed'));
+    }
+    touchHintT = 300;
+    setState('playing');
+}
+
+function continueGame() {
+    const s = loadSave();
+    if (!s) return;
+    G = restoreRun(s);
+    touchHintT = 240;
+    setState('playing');
+}
+
+function pauseGame() { if (state !== 'playing') return; saveRun(); setState('paused'); }
+function resumeGame() { if (state === 'paused') setState('playing'); }
+
+let currentChoices = [];
+function openUpgrade() {
+    const p = G.player;
+    const bonus = G.bonusPicks > 0;
+    if (bonus) G.bonusPicks--; else G.pendingLevels--;
+    currentChoices = pickChoices(p, 3);
+    if (!currentChoices.length) { p.hp = p.maxHp; return; }
+    document.querySelector('#upgradeMenu [data-i18n]').textContent = bonus ? t('starterHead') : t('newLevel');
+    $('upgLvl').textContent = bonus ? `${2 - G.bonusPicks}/2` : p.level - G.pendingLevels;
+    const row = $('upgRow');
+    row.innerHTML = '';
+    currentChoices.forEach((u, i) => {
+        const have = p.up[u.id] || 0;
+        const b = document.createElement('button');
+        b.className = 'upg';
+        const desc = uDesc(u, u.id === 'shield' && have === 1);
+        let pips = '';
+        if (u.max < 10) for (let k = 0; k < u.max; k++) pips += `<i class="${k < have ? 'on' : k === have ? 'new' : ''}"></i>`;
+        b.innerHTML = `<span class="upg-key">${i + 1}</span><div class="upg-icon">${u.icon}</div>
+            <div class="upg-name">${uName(u)}</div><div class="upg-desc">${desc}</div><div class="upg-pips">${pips}</div>`;
+        b.onclick = () => chooseUpgrade(i);
+        row.appendChild(b);
+    });
+    setState('upgrade');
+}
+
+function chooseUpgrade(i) {
+    if (state !== 'upgrade' || !currentChoices[i]) return;
+    takeUpgrade(G.player, currentChoices[i]);
+    burst(G, G.player.x, G.player.y, '#9b7bff', 26, 5, 3, 36);
+    haptic('success');
+    currentChoices = [];
+    setState('playing');
+    saveRun();
+}
+
+function onWorldEnd(w) {
+    if (w.demo) { demoWorld = makeWorld(5, true); return; }
+    clearSave();
+    const best = loadJSON(BEST_KEY) || {};
+    const isRecord = w.score > (best[w.difficulty] || 0);
+    if (isRecord) { best[w.difficulty] = w.score; saveJSON(BEST_KEY, best); }
+    $('endTitle').textContent = w.victory ? t('victory') : t('destroyed');
+    $('endTitle').style.color = w.victory ? '#7ff0b0' : '#ff4d6a';
+    $('endStats').innerHTML = `${t('score')}: <b>${w.score}</b>${isRecord && w.score > 0 ? t('newRecord') : ''}<br>
+        ${t('pilotLevel')}: <b>${w.player.level}</b> · ${t('kills')}: <b>${w.kills}</b>`;
+    // Возрождение за Stars — один раз за забег, только внутри Telegram
+    $('btnRevive').style.display = (!w.victory && !w.revived && inTG && PAY_API) ? '' : 'none';
+    setState('end');
+}
+
+function revive() {
+    const w = G, p = w.player;
+    if (!w || w.victory || w.revived) return;
+    w.revived = true; w.over = false; w.endT = 0;
+    p.dead = false; p.hp = Math.round(p.maxHp * 0.5); p.hitFlash = 0;
+    w.bullets = w.bullets.filter(b => b.p);
+    // отталкиваем роботов и даём 2 секунды щита
+    for (const e of w.enemies) {
+        const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+        if (d < 400) { e.x = p.x + dx / d * 400; e.y = p.y + dy / d * 400; }
+    }
+    p.shieldUp = true;
+    burst(w, p.x, p.y, '#4fd8ff', 40, 6, 3, 40);
+    setState('playing');
+    saveRun();
+}
+
+// Кнопки
+$('btnContinue').onclick = continueGame;
+$('btnNew').onclick = () => { buildLevelGrid(); setState('levels'); };
+$('btnHow').onclick = () => setState('howto');
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => setState('menu'));
+$('btnResume').onclick = resumeGame;
+$('btnToMenu').onclick = goMenu;
+$('btnAgain').onclick = () => startNew(G.difficulty);
+$('btnEndMenu').onclick = goMenu;
+$('btnRevive').onclick = () => buy('revive', revive);
+$('btnShop').onclick = () => { refreshShop(); setState('shop'); };
+$('buyStarter').onclick = () => buy('starter', () => { const o = owned(); o.starter++; setOwned(o); refreshShop(); });
+$('buyGolden').onclick = () => {
+    const o = owned();
+    if (o.golden) { o.goldenOn = !o.goldenOn; setOwned(o); refreshShop(); return; }
+    buy('golden', () => { const n = owned(); n.golden = true; n.goldenOn = true; setOwned(n); refreshShop(); });
+};
+document.addEventListener('contextmenu', e => e.preventDefault());
+pauseBtn.onclick = pauseGame;
+
+// Клавиатура
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code === 'Escape') {
+        if (state === 'playing') pauseGame();
+        else if (state === 'paused') resumeGame();
+        else if (state === 'levels' || state === 'howto' || state === 'shop') setState('menu');
+    }
+    if (state === 'upgrade') {
+        const n = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
+        if (n >= 0) chooseUpgrade(n % 3);
+    }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+
+// Мышь
+window.addEventListener('mousemove', e => { if (aimTouchId === null) { mouse.x = e.clientX; mouse.y = e.clientY; } });
+canvas.addEventListener('mousedown', e => { if (e.button === 0 && state === 'playing') mouse.down = true; });
+window.addEventListener('mouseup', () => { if (aimTouchId === null) mouse.down = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Тач
+canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    isTouch = true;
+    if (state !== 'playing') return;
+    for (const t of e.changedTouches) {
+        if (t.clientX < W / 2 && joy.id === null) {
+            joy.id = t.identifier; joy.sx = joy.cx = t.clientX; joy.sy = joy.cy = t.clientY;
+        } else if (aimTouchId === null) {
+            aimTouchId = t.identifier; mouse.x = t.clientX; mouse.y = t.clientY; mouse.down = true;
+        }
+    }
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+        if (t.identifier === joy.id) { joy.cx = t.clientX; joy.cy = t.clientY; }
+        else if (t.identifier === aimTouchId) { mouse.x = t.clientX; mouse.y = t.clientY; }
+    }
+}, { passive: false });
+function touchEnd(e) {
+    for (const t of e.changedTouches) {
+        if (t.identifier === joy.id) joy.id = null;
+        if (t.identifier === aimTouchId) { aimTouchId = null; mouse.down = false; }
+    }
+}
+canvas.addEventListener('touchend', touchEnd);
+canvas.addEventListener('touchcancel', touchEnd);
+
+// Свернули вкладку — пауза
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('pagehide', saveRun);
+
+// ================= Главный цикл =================
+const STEP = 1000 / 60;
+let last = performance.now(), acc = 0;
+function frame(now) {
+    acc += Math.min(now - last, 100);
+    last = now;
+    if (adOpen) acc = 0;   // во время рекламы ничего не движется
+    while (acc >= STEP) {
+        if (isMenuState()) stepWorld(demoWorld);
+        else if (state === 'playing' && G) { stepWorld(G); if (touchHintT > 0) touchHintT--; }
+        acc -= STEP;
+    }
+    if (isMenuState()) renderWorld(demoWorld);
+    else if (G) renderWorld(G);
+    requestAnimationFrame(frame);
+}
+
+applyLang('ru');
+setState('menu');
+requestAnimationFrame(frame);
+initPlatform();
+
+// Для отладки и автопроверок — только с ?debug=1 в адресе
+if (/[?&]debug=1/.test(location.search)) window.__game = {
+    get state() { return state; }, get world() { return G; }, get demo() { return demoWorld; },
+    startNew, continueGame, pauseGame, resumeGame, goMenu, chooseUpgrade, gainExp: n => G && gainExp(G, n), buy, owned, refreshShop
+};
+})();
+</script>
+</body>
+</html>
