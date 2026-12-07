@@ -1157,7 +1157,7 @@ const isMenuState = () => state === 'menu' || state === 'levels' || state === 'h
 
 // ================= Telegram Mini App =================
 // Адрес сервера бота (Cloudflare Worker): создаёт счета на оплату в Stars.
-const PAY_API = '';
+const PAY_API = 'https://star-swarm-bot.star-swarm-game.workers.dev';
 const TG = window.Telegram && window.Telegram.WebApp;
 const inTG = !!(TG && TG.initData);
 const tgAtLeast = v => { try { return !!(TG && TG.isVersionAtLeast && TG.isVersionAtLeast(v)); } catch (e) { return false; } };
